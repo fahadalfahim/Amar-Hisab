@@ -320,7 +320,23 @@ button:not(:disabled):active { transform: translateY(2px) scale(.985); }
 .auth-form-wrap h2 { font-size:29px; }
 .auth-form-wrap>p { font-size:12px; }
 .auth-form-wrap .form-stack { gap:16px; }
-.auth-form-wrap .full-btn { margin-top:8px; }
+.auth-form-wrap .full-btn { margin-top:8px; margin-bottom:12px; }
+.auth-links { margin-top:20px; }
+.auth-switch { margin:20px 0 12px; }
+.password-input-wrap { position:relative; display:flex; align-items:center; width:100%; }
+.password-input-wrap input { width:100%; padding-right:42px; }
+.password-toggle-btn { position:absolute; right:10px; top:50%; transform:translateY(-50%); border:0; background:transparent; color:var(--muted); display:grid; place-items:center; padding:6px; border-radius:8px; cursor:pointer; }
+.password-toggle-btn:hover { color:var(--text); background:var(--panel-soft); }
+.google-hint-caption { font-size:11px; color:#059669; font-weight:700; text-align:center; margin:6px 0 2px; }
+:root[data-theme='dark'] .google-hint-caption { color:#34d399; }
+.inapp-warning-box { background:#fff7ed; border:1.5px solid #fdba74; color:#9a3412; border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:12px; line-height:1.55; display:flex; flex-direction:column; gap:8px; }
+:root[data-theme='dark'] .inapp-warning-box { background:#431407; border-color:#c2410c; color:#fed7aa; }
+.inapp-warning-head { display:flex; align-items:center; gap:7px; font-weight:800; font-size:12px; }
+.auth-recovery-guide { margin-top:16px; background:var(--panel-soft); border:1px solid var(--line); border-radius:16px; padding:12px 14px; font-size:11.5px; line-height:1.6; color:var(--muted); }
+.auth-recovery-guide summary { cursor:pointer; font-weight:800; color:var(--text); display:flex; align-items:center; gap:6px; list-style:none; }
+.auth-recovery-guide summary::-webkit-details-marker { display:none; }
+.auth-recovery-guide ul { margin:10px 0 0; padding-left:18px; display:grid; gap:6px; }
+.auth-recovery-guide b { color:var(--text); }
 .eyebrow { color:var(--primary); font-size:10px; }
 .auth-art .eyebrow { color:#e5dbff; }
 /* Mobile layout: tactile dock and easy one-thumb add button */

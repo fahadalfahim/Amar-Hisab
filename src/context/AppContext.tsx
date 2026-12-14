@@ -132,12 +132,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setSession(current);
     };
+    let urlAuthError: string | null = null;
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const errDesc = searchParams.get('error_description') || hashParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
+      if (errDesc) {
+        urlAuthError = errDesc;
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    } catch {}
     supabase.auth.getSession()
       .then(({ data: { session: current }, error: sessionError }) => {
         if (sessionError) throw sessionError;
         applySession(current);
+        if (!current && urlAuthError && mounted) setError(urlAuthError);
       })
-      .catch((e: Error) => { if(mounted){setError(e.message);setLoading(false)} });
+      .catch((e: Error) => {
+        if (mounted) {
+          const msg = urlAuthError || e.message;
+          if (/refresh token/i.test(msg)) {
+            supabase?.auth.signOut().catch(() => {});
+          }
+          setError(msg);
+          setLoading(false);
+        }
+      });
     const { data: listener } = supabase.auth.onAuthStateChange((event, current) => {
       if (event === 'PASSWORD_RECOVERY') setRecoveringPassword(true);
       applySession(current);
@@ -196,7 +217,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
   const signInWithGoogle = async () => {
     if (!supabase) throw new Error('Cloud settings are missing. Contact the site administrator.');
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+        queryParams: { prompt: 'select_account' }
+      }
+    });
     if (error) throw error;
   };
   const signOut = async () => {

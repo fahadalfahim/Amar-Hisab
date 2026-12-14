@@ -6,7 +6,8 @@ import {
   LogOut, Menu, Moon, MoreHorizontal, Plus, Search, Settings, ShieldCheck, Sparkles, Sun,
   TrendingDown, TrendingUp, UserRound, Users, Wallet, X, PieChart as PieIcon, Receipt,
   Utensils, Car, ShoppingBag, HeartPulse, Banknote, Smartphone, CircleDollarSign, Copy, Edit3, Archive, RotateCcw, ListFilter,
-  CheckCircle2, Trash2, PartyPopper, AlertCircle, Scale, Percent, PiggyBank, BadgePercent
+  CheckCircle2, Trash2, PartyPopper, AlertCircle, Scale, Percent, PiggyBank, BadgePercent,
+  Eye, EyeOff, AlertTriangle
 } from 'lucide-react';
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip,
@@ -41,11 +42,11 @@ function AppRoot() {
   if (!isSupabaseConfigured) return <div className="configuration-screen"><img src="/pwa-192.png" alt="Amar Hisab"/><h1>Amar Hisab</h1><h2>{language === 'bn' ? 'ক্লাউড সেটআপ প্রয়োজন' : 'Cloud setup required'}</h2><p>{language === 'bn' ? 'Supabase কানেকশন দেওয়া হয়নি। নিরাপত্তার জন্য Demo বা স্থানীয় হিসাব দেখানো হচ্ছে না। সাইটের মালিকের সঙ্গে যোগাযোগ করুন।' : 'Supabase is not configured. No demo accounts or local financial records are available. Contact the site administrator.'}</p></div>;
   if (loading) return <div className="loading-screen"><img className="brand-logo loading-logo" src="/pwa-192.png" alt="Amar Hisab logo"/><div className="loader"/><span>{language==='bn'?'আপনার হিসাব লোড হচ্ছে…':'Loading your private workspace…'}</span></div>;
   if (session && !recoveringPassword && !dataReady) return <div className="configuration-screen" role="alert"><img src="/pwa-192.png" alt="Amar Hisab"/><h2>{language==='bn'?'হিসাব লোড করা যাচ্ছে না':'Unable to load your records'}</h2><p>{error || (language==='bn'?'ক্লাউডের সঙ্গে সংযোগ পরীক্ষা করুন।':'Check your cloud connection.')}</p><div className="recovery-actions"><button className="primary-btn" onClick={()=>{refresh().catch(()=>undefined)}}>{language==='bn'?'আবার চেষ্টা করুন':'Try again'}</button><button className="secondary-btn" onClick={()=>{Promise.resolve(signOut()).catch(e=>window.alert(e instanceof Error?e.message:'Sign out failed'))}}>{language==='bn'?'লগআউট':'Sign out'}</button></div></div>;
-  return <>{recoveringPassword ? <PasswordRecoveryScreen/> : !session ? <AuthScreen/> : <MainApp/>}<InstallPrompt/></>;
+  return <>{recoveringPassword ? <PasswordRecoveryScreen/> : !session ? <AuthScreen/> : <MainApp/>}<InstallPrompt canAutoShow={Boolean(session && !recoveringPassword)}/></>;
 }
 
 type InstallEvent = Event & { prompt:()=>Promise<void>; userChoice:Promise<{outcome:'accepted'|'dismissed'}> };
-function InstallPrompt() {
+function InstallPrompt({canAutoShow=true}:{canAutoShow?:boolean}) {
   const {language}=useApp();
   const [deferred,setDeferred]=useState<InstallEvent|null>(null);
   const [show,setShow]=useState(false);
@@ -55,20 +56,20 @@ function InstallPrompt() {
   useEffect(()=>{
     const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||Boolean((navigator as Navigator & {standalone?:boolean}).standalone);
     if(standalone()){setInstalled(true);return;}
-    const ready=(e:Event)=>{e.preventDefault();setDeferred(e as InstallEvent);if(sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)};
+    const ready=(e:Event)=>{e.preventDefault();setDeferred(e as InstallEvent);if(canAutoShow&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)};
     const didInstall=()=>{setInstalled(true);setShow(false)};
     const manual=()=>{setShow(true);setGuide(false)};
     window.addEventListener('beforeinstallprompt',ready);
     window.addEventListener('appinstalled',didInstall);
     window.addEventListener('ah-show-install',manual);
-    const timer=window.setTimeout(()=>{if(!standalone()&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)},3500);
-    return ()=>{window.clearTimeout(timer);window.removeEventListener('beforeinstallprompt',ready);window.removeEventListener('appinstalled',didInstall);window.removeEventListener('ah-show-install',manual)};
-  },[]);
+    const timer=canAutoShow?window.setTimeout(()=>{if(!standalone()&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)},3500):0;
+    return ()=>{if(timer)window.clearTimeout(timer);window.removeEventListener('beforeinstallprompt',ready);window.removeEventListener('appinstalled',didInstall);window.removeEventListener('ah-show-install',manual)};
+  },[canAutoShow]);
   const install=async()=>{
     if(!deferred){setGuide(true);return;}
     try{await deferred.prompt();const choice=await deferred.userChoice;setDeferred(null);if(choice.outcome==='accepted')setShow(false);else setGuide(true)}catch{setGuide(true)}
   };
-  if(installed||!show)return null;
+  if(installed||!show||!canAutoShow)return null;
   return <aside className="install-banner" role="region" aria-label="Install Amar Hisab"><img src="/pwa-192.png" alt="Amar Hisab"/><div className="install-copy"><strong>{language==='bn'?'Amar Hisab ইনস্টল করুন':'Install Amar Hisab'}</strong><span>{guide?(ios?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home Screen'):(language==='bn'?'মোবাইলে অ্যাপের মতো ব্যবহার করুন।':'Keep your money tracker a tap away.')}</span></div><div className="install-actions"><button className="install-now" onClick={install}>{language==='bn'?'ইনস্টল':'Install'}</button><button className="install-close" title="Dismiss install suggestion" aria-label="Dismiss install suggestion" onClick={()=>{sessionStorage.setItem('ah-dismiss-install','1');setShow(false)}}><X size={16}/></button></div></aside>;
 }
 
@@ -78,6 +79,41 @@ function ActionMenu({label,options}:{label:string;options:ActionOption[]}) {
 }
 function dhakaInputNow(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T')}
 
+function isInAppBrowser(): boolean {
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Messenger|Line\/|MicroMessenger|\bwv\b/i.test(ua);
+}
+
+function formatAuthError(rawMessage: string, language: Language): string {
+  const m = rawMessage || '';
+  if (/invalid login credentials/i.test(m)) {
+    return language === 'bn'
+      ? 'ইমেইল বা পাসওয়ার্ড মেলেনি। আপনি যদি আগে Google দিয়ে লগইন করে থাকেন, তাহলে পাসওয়ার্ডের বদলে উপরের "Google দিয়ে চালিয়ে যান" বাটনে চাপ দিন — আপনার আগের সব হিসাব সাথে সাথে চলে আসবে!'
+      : 'Incorrect email or password. If you previously used Google to sign in, tap "Continue with Google" above instead — your saved records will load right away.';
+  }
+  if (/email not confirmed/i.test(m)) {
+    return language === 'bn'
+      ? 'আপনার ইমেইলটি এখনও যাচাই (Verify) করা হয়নি। ইমেইলের ইনবক্স বা Spam ফোল্ডার চেক করে লিংকে ক্লিক করুন।'
+      : 'Your email address is not verified yet. Please check your inbox or spam folder and click the confirmation link.';
+  }
+  if (/rate limit|too many requests/i.test(m)) {
+    return language === 'bn'
+      ? 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন অথবা সরাসরি "Google দিয়ে চালিয়ে যান" ব্যবহার করুন।'
+      : 'Too many requests. Please wait a few minutes or sign in directly with Google.';
+  }
+  if (/refresh token|jwt expired|session/i.test(m)) {
+    return language === 'bn'
+      ? 'সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
+      : 'Your session expired. Please sign in again.';
+  }
+  if (/failed to fetch|network/i.test(m)) {
+    return language === 'bn'
+      ? 'ইন্টারনেট সংযোগে সমস্যা হচ্ছে। নেটওয়ার্ক চেক করে আবার চেষ্টা করুন।'
+      : 'Network error. Please check your internet connection and try again.';
+  }
+  return rawMessage;
+}
+
 function AuthScreen() {
   const { signIn, signUp, signInWithGoogle, sendPasswordReset, sendPhoneOtp, verifyPhoneOtp,
     phoneAuthEnabled, error, clearError, language, setLanguage, theme, setTheme } = useApp();
@@ -85,14 +121,21 @@ function AuthScreen() {
   const emailSignupEnabled=import.meta.env.VITE_ENABLE_EMAIL_SIGNUP==='true';
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
+  const [showPassword,setShowPassword] = useState(false);
   const [name,setName] = useState('');
   const [phone,setPhone] = useState('+880');
   const [token,setToken] = useState('');
   const [otpSent,setOtpSent] = useState(false);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
+  const [copiedLink,setCopiedLink] = useState(false);
+  const inApp = useMemo(()=>isInAppBrowser(),[]);
   const L=(bn:string,en:string)=> language==='bn'?bn:en;
   const switchMode=(next:typeof mode)=>{if(next==='signup'&&!emailSignupEnabled)return;setMode(next);setMessage('');clearError();setOtpSent(false);setToken('');};
+  const copyCurrentUrl=async()=>{
+    try{await navigator.clipboard.writeText(window.location.origin);setCopiedLink(true);window.setTimeout(()=>setCopiedLink(false),2500);}
+    catch{window.prompt(L('Chrome বা Safari-তে খোলার জন্য লিঙ্ক কপি করুন:','Copy link to open in Chrome/Safari:'),window.location.origin);}
+  };
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();clearError();setMessage('');setBusy(true);
     try {
@@ -103,14 +146,17 @@ function AuthScreen() {
         setMessage(checkEmail?L('ইমেইল চেক করে অ্যাকাউন্ট নিশ্চিত করুন। তারপর লগইন করুন।','Check your email to verify the account, then sign in.'):L('অ্যাকাউন্ট তৈরি হয়েছে।','Your account has been created.'));
       } else if (mode==='forgot') {
         await sendPasswordReset(email.trim());
-        setMessage(L('এই ইমেইলটি নিবন্ধিত থাকলে Password Reset Link পাঠানো হবে।','If this address is registered, a password reset link will be sent.'));
+        setMessage(L('এই ইমেইলটি নিবন্ধিত থাকলে ইনবক্সে (বা Spam ফোল্ডারে) Password Reset Link পাঠানো হয়েছে।','If this address is registered, a password reset link has been sent (check inbox and spam).'));
       } else if (!otpSent) {
         await sendPhoneOtp(phone.trim());setOtpSent(true);
         setMessage(L('আপনার ফোনে পাঠানো ছয় সংখ্যার কোড লিখুন।','Enter the six-digit SMS code.'));
       } else {
         await verifyPhoneOtp(phone.trim(),token.trim());
       }
-    } catch(err) {setMessage(err instanceof Error?err.message:L('অনুরোধটি সম্পন্ন হয়নি।','Could not complete the request.'));}
+    } catch(err) {
+      const raw = err instanceof Error ? err.message : L('অনুরোধটি সম্পন্ন হয়নি।','Could not complete the request.');
+      setMessage(formatAuthError(raw, language));
+    }
     finally {setBusy(false);}
   };
   return <div className="auth-layout">
@@ -127,40 +173,58 @@ function AuthScreen() {
       <span className="eyebrow">WELCOME TO AMAR HISAB</span>
       <h2>{mode==='login'?L('আবার স্বাগতম','Welcome back'):mode==='signup'?L('অ্যাকাউন্ট তৈরি করুন','Create your account'):mode==='forgot'?L('পাসওয়ার্ড রিসেট','Reset password'):L('ফোন দিয়ে লগইন','Phone sign in')}</h2>
       <p className="muted">{mode==='login'?L('নিজের হিসাব দেখতে লগইন করুন।','Sign in to your private financial space.'):mode==='signup'?L('আপনার নতুন হিসাব শূন্য থেকে শুরু হবে।','Your new account starts with no financial records.'):mode==='forgot'?L('রিসেট লিংক পেতে ইমেইল লিখুন।','Enter your email to receive a reset link.'):L('আন্তর্জাতিক নম্বর ব্যবহার করুন, যেমন +8801XXXXXXXXX','Use international format, e.g. +8801XXXXXXXXX')}</p>
-      {(mode==='login'||mode==='signup')&&<><button type="button" className="google-btn" disabled={busy} onClick={async()=>{clearError();setBusy(true);setMessage('');try{await signInWithGoogle()}catch(e){setMessage(e instanceof Error?e.message:'Google sign in failed')}finally{setBusy(false)}}}><GoogleGlyph/> {L('Google দিয়ে চালিয়ে যান','Continue with Google')}</button><div className="or-divider"><span>{L('অথবা ইমেইল দিয়ে','or continue with email')}</span></div></>}
+      {inApp&&<div className="inapp-warning-box" role="alert">
+        <div className="inapp-warning-head"><AlertTriangle size={15}/> {L('মেসেঞ্জার / হোয়াটসঅ্যাপ ব্রাউজার শনাক্ত হয়েছে','In-app browser detected')}</div>
+        <span>{L('এই ব্রাউজারের ভেতর Google লগইন ব্লক থাকে। সহজে লগইন করতে উপরের মেনু থেকে "Open in Chrome / Safari" চাপুন অথবা নিচের লিঙ্ক কপি করে Chrome-এ খুলুন।','Google sign-in is blocked inside Messenger/WhatsApp browsers. Please tap "Open in Chrome / Safari" or copy the link below.')}</span>
+        <button type="button" className="secondary-btn small" onClick={copyCurrentUrl}><Copy size={13}/> {copiedLink?L('লিঙ্ক কপি হয়েছে ✓','Link copied ✓'):L('লিঙ্ক কপি করুন (Chrome-এ খোলার জন্য)','Copy link for Chrome')}</button>
+      </div>}
+      {(mode==='login'||mode==='signup')&&<>
+        <button type="button" className="google-btn" disabled={busy} onClick={async()=>{clearError();setBusy(true);setMessage('');try{await signInWithGoogle()}catch(e){setMessage(formatAuthError(e instanceof Error?e.message:'Google sign in failed',language))}finally{setBusy(false)}}}><GoogleGlyph/> {L('Google দিয়ে চালিয়ে যান','Continue with Google')}</button>
+        <div className="google-hint-caption">✓ {L('সবচেয়ে সহজ — আগের ফোনের সব হিসাব সাথে সাথে সিঙ্ক হবে','Recommended — syncs all previous records instantly')}</div>
+        <div className="or-divider"><span>{L('অথবা ইমেইল ও পাসওয়ার্ড দিয়ে','or continue with email')}</span></div>
+      </>}
       <form onSubmit={submit} className="form-stack">
         {mode==='signup'&&<label>{L('পুরো নাম','Full name')}<input value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={100} autoComplete="name" placeholder={L('আপনার নাম','Your name')}/></label>}
         {mode!=='phone'&&<label>{L('ইমেইল ঠিকানা','Email address')}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254} autoComplete="email" placeholder="you@example.com"/></label>}
-        {(mode==='login'||mode==='signup')&&<label>{L('পাসওয়ার্ড','Password')}<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={L('কমপক্ষে ৮ অক্ষর','At least 8 characters')}/></label>}
+        {(mode==='login'||mode==='signup')&&<label>{L('পাসওয়ার্ড','Password')}<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={L('কমপক্ষে ৮ অক্ষর','At least 8 characters')}/><button type="button" className="password-toggle-btn" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>}
         {mode==='phone'&&<><label>{L('ফোন নম্বর','Phone number')}<input type="tel" inputMode="tel" value={phone} disabled={otpSent} onChange={e=>setPhone(e.target.value)} required placeholder="+8801XXXXXXXXX"/></label>{otpSent&&<label>{L('৬ সংখ্যার কোড','6-digit code')}<input value={token} onChange={e=>setToken(e.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required placeholder="123456"/></label>}</>}
-        {message&&<div className="inline-message" role="status">{message}</div>}
-        {error&&<div className="inline-message error" role="alert">{error}</div>}
+        {message&&<div className={`inline-message ${/error|ভুল|মেলেনি|ব্লক|সমস্যা/i.test(message)?'error':''}`} role="status">{message}</div>}
+        {error&&<div className="inline-message error" role="alert">{formatAuthError(error,language)}</div>}
         <button type="submit" className="primary-btn full-btn" disabled={busy}>{busy?L('অনুগ্রহ করে অপেক্ষা করুন…','Please wait…'):mode==='login'?L('লগইন','Sign in'):mode==='signup'?L('অ্যাকাউন্ট খুলুন','Create account'):mode==='forgot'?L('রিসেট লিংক পাঠান','Send reset link'):otpSent?L('কোড যাচাই করুন','Verify code'):L('SMS কোড পাঠান','Send SMS code')} <ArrowUpRight size={17}/></button>
       </form>
-      {mode==='login'&&<><div className="auth-links"><button type="button" onClick={()=>switchMode('forgot')}>{L('পাসওয়ার্ড ভুলে গেছেন?','Forgot password?')}</button>{phoneAuthEnabled&&<button type="button" onClick={()=>switchMode('phone')}>{L('ফোন দিয়ে লগইন','Phone sign in')}</button>}</div><p className="auth-switch">{L('নতুন ব্যবহারকারী?','New to Amar Hisab?')} {emailSignupEnabled?<button type="button" onClick={()=>switchMode('signup')}>{L('ইমেইলে অ্যাকাউন্ট খুলুন','Create email account')}</button>:<span>{L('Google দিয়ে নতুন অ্যাকাউন্ট খুলতে পারবেন।','Create a new account with Google.')}</span>}</p></>}
+      {mode==='login'&&<><div className="auth-links"><button type="button" onClick={()=>switchMode('forgot')}>{L('পাসওয়ার্ড ভুলে গেছেন?','Forgot password?')}</button>{phoneAuthEnabled&&<button type="button" onClick={()=>switchMode('phone')}>{L('ফোন দিয়ে লগইন','Phone sign in')}</button>}</div><p className="auth-switch">{L('নতুন ব্যবহারকারী?','New to Amar Hisab?')} {emailSignupEnabled?<button type="button" onClick={()=>switchMode('signup')}>{L('ইমেইলে অ্যাকাউন্ট খুলুন','Create email account')}</button>:<span>{L('উপরের Google বাটন দিয়ে নতুন অ্যাকাউন্ট খুলতে পারবেন।','Use the Google button above to create an account.')}</span>}</p></>}
       {mode==='signup'&&<p className="auth-switch">{L('আগেই অ্যাকাউন্ট আছে?','Already have an account?')} <button type="button" onClick={()=>switchMode('login')}>{L('লগইন করুন','Sign in')}</button></p>}
       {(mode==='forgot'||mode==='phone')&&<p className="auth-switch"><button type="button" onClick={()=>switchMode('login')}>{L('লগইন পেজে ফিরে যান','Back to sign in')}</button>{mode==='phone'&&otpSent&&<button type="button" onClick={()=>{setOtpSent(false);setToken('');setMessage('')}}>{L('নম্বর পরিবর্তন','Change number')}</button>}</p>}
-      {!emailSignupEnabled&&<p className="auth-phone-note">{L('ইমেইলে নতুন অ্যাকাউন্ট খোলার জন্য সাইটের মালিককে SMTP সেটআপ করতে হবে।','Email account registration is enabled after the administrator configures SMTP.')}</p>}
-      {!phoneAuthEnabled&&<p className="auth-phone-note">{L('ফোন OTP লগইন চালু করতে SMS সার্ভিস সেটআপ প্রয়োজন।','Phone OTP sign-in requires an SMS provider; it is not included in free hosting.')}</p>}
+      <details className="auth-recovery-guide">
+        <summary><CircleHelp size={15} color="#7065f0"/> {L('ফোন পরিবর্তন করেছেন? আগের হিসাব যেভাবে পাবেন','Switched phones? How to restore old records')}</summary>
+        <ul>
+          <li><b>{L('১. একই Google (Gmail) ব্যবহার করুন:','1. Use the same Google account:')}</b> {L('আগের ফোনে যে Gmail দিয়ে লগইন করেছিলেন, উপরের "Google দিয়ে চালিয়ে যান" বাটনে সেই একই Gmail দিয়ে সাইন-ইন করলেই সব হিসাব চলে আসবে।','Tap "Continue with Google" above and select the exact Gmail you used on your old phone.')}</li>
+          <li><b>{L('২. পাসওয়ার্ড দিয়ে লগইন না হলে:','2. If password fails:')}</b> {L('আগে Google দিয়ে খুললে পাসওয়ার্ড লাগে না—সরাসরি Google বাটন চাপুন। অথবা "পাসওয়ার্ড ভুলে গেছেন?" থেকে রিসেট করে নিন।','If you signed up with Google, you don’t need a password—just use Google, or use Forgot Password.')}</li>
+          <li><b>{L('৩. পুরনো অফলাইন পাসফ্রেজ (pages.dev) ভার্সন:','3. Old offline passphrase version:')}</b> {L('আগে পাসফ্রেজ দেওয়া অফলাইন অ্যাপে হিসাব রাখলে তা শুধু পুরনো ফোনের ব্রাউজারে থাকত। নতুন ফোনে সবসময় ক্লাউড সিঙ্কযুক্ত এই অ্যাপ ব্যবহার করুন।','Records stored in the older local-only passphrase site were not cloud-synced. Use this cloud site going forward.')}</li>
+        </ul>
+      </details>
       <div className="auth-security"><ShieldCheck size={15}/>{L('আপনার হিসাব শুধু আপনার অ্যাকাউন্টেই থাকবে।','Your financial records belong only to your account.')}</div>
     </div></div>
   </div>;
 }
 
 function PasswordRecoveryScreen(){
-  const {updatePassword,language}=useApp();
+  const {updatePassword,signOut,language}=useApp();
   const [password,setPassword]=useState('');
   const [confirm,setConfirm]=useState('');
+  const [showPwd,setShowPwd]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
-  const submit=async(e:React.FormEvent)=>{e.preventDefault();setMessage('');if(password!==confirm){setMessage(language==='bn'?'পাসওয়ার্ড দুটি একই হতে হবে।':'Passwords do not match.');return;}setBusy(true);try{await updatePassword(password);setMessage('Password changed successfully.')}catch(err){setMessage(err instanceof Error?err.message:'Password reset failed')}finally{setBusy(false)}};
-  return <div className="auth-layout recovery-layout"><div className="auth-panel"><div className="auth-form-wrap"><img className="brand-logo" src="/pwa-192.png" alt="Amar Hisab"/><h2>{language==='bn'?'নতুন পাসওয়ার্ড দিন':'Choose a new password'}</h2><p className="muted">{language==='bn'?'আপনার অ্যাকাউন্টের নতুন পাসওয়ার্ড সেট করুন।':'Set a new password for your account.'}</p><form className="form-stack" onSubmit={submit}><label>{language==='bn'?'নতুন পাসওয়ার্ড':'New password'}<input type="password" minLength={8} maxLength={128} autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><label>{language==='bn'?'পাসওয়ার্ড নিশ্চিত করুন':'Confirm password'}<input type="password" minLength={8} maxLength={128} autoComplete="new-password" required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>{message&&<div className="inline-message" role="status">{message}</div>}<button className="primary-btn full-btn" disabled={busy}>{busy?'Please wait…':'Update password'}</button></form></div></div></div>;
+  const submit=async(e:React.FormEvent)=>{e.preventDefault();setMessage('');if(password!==confirm){setMessage(language==='bn'?'পাসওয়ার্ড দুটি একই হতে হবে।':'Passwords do not match.');return;}setBusy(true);try{await updatePassword(password);setMessage('Password changed successfully.')}catch(err){setMessage(formatAuthError(err instanceof Error?err.message:'Password reset failed',language))}finally{setBusy(false)}};
+  return <div className="auth-layout recovery-layout"><div className="auth-panel"><div className="auth-form-wrap"><img className="brand-logo" src="/pwa-192.png" alt="Amar Hisab"/><h2>{language==='bn'?'নতুন পাসওয়ার্ড দিন':'Choose a new password'}</h2><p className="muted">{language==='bn'?'আপনার অ্যাকাউন্টের নতুন পাসওয়ার্ড সেট করুন।':'Set a new password for your account.'}</p><form className="form-stack" onSubmit={submit}><label>{language==='bn'?'নতুন পাসওয়ার্ড':'New password'}<div className="password-input-wrap"><input type={showPwd?'text':'password'} minLength={8} maxLength={128} autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="password-toggle-btn" aria-label={showPwd?'Hide password':'Show password'} onClick={()=>setShowPwd(v=>!v)}>{showPwd?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label><label>{language==='bn'?'পাসওয়ার্ড নিশ্চিত করুন':'Confirm password'}<input type={showPwd?'text':'password'} minLength={8} maxLength={128} autoComplete="new-password" required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>{message&&<div className="inline-message" role="status">{message}</div>}<button className="primary-btn full-btn" disabled={busy}>{busy?'Please wait…':(language==='bn'?'পাসওয়ার্ড আপডেট করুন':'Update password')}</button></form><p className="auth-switch"><button type="button" onClick={()=>{signOut().catch(()=>{})}}>{language==='bn'?'লগইন পেজে ফিরে যান':'Back to sign in'}</button></p></div></div></div>;
 }
 
 function GoogleGlyph() { return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#4A90E2" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12z"/></svg>; }
 
 function MainApp() {
-  const { data, theme, language, setTheme, setLanguage, demoMode, signOut, error, clearError, toggleAccountArchived, deleteDebt } = useApp();
+  const { data, session, theme, language, setTheme, setLanguage, demoMode, signOut, error, clearError, toggleAccountArchived, deleteDebt } = useApp();
+  const userEmail = session?.user?.email || session?.user?.phone || '';
+  const userInitial = (session?.user?.user_metadata?.full_name || userEmail || 'A').slice(0, 1).toUpperCase();
   const [page, setPage] = useState<Page>('dashboard');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [modal, setModal] = useState<'transaction'|'account'|'contact'|'debt'|'payment'|null>(null);
@@ -231,15 +295,15 @@ function MainApp() {
       <button className="workspace-pill" title="Workspace settings" onClick={()=>navigate('settings')}><div className="workspace-avatar">AH</div><div><b>My workspace</b><small>Personal account</small></div><ArrowUpRight size={15}/></button>
       <div className="nav-label">WORKSPACE</div>
       <nav className="side-nav">{navItems.map(item=>{const Icon=item.icon;return <button key={item.id} className={`nav-link ${page===item.id?'active':''}`} onClick={()=>navigate(item.id)}><Icon size={18}/><span>{t(language,item.key)}</span>{item.id==='loans' && data.debts.some(d=>d.status==='overdue') && <i className="nav-dot"/>}</button>})}</nav>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Sparkles size={16}/></div><b>Small steps, big clarity.</b><p>Keep your money story up to date.</p><button onClick={()=>navigate('reports')}>View insights <ArrowUpRight size={14}/></button></div><button className="nav-link logout-link" onClick={()=>{signOut().catch(e=>notify(e instanceof Error?e.message:'Sign out failed'))}}><LogOut size={18}/><span>{t(language,'logout')}</span></button><button className="sidebar-user" title="Settings" onClick={()=>navigate('settings')}><div className="user-avatar">A</div><div><b>My account</b><small>Private cloud workspace</small></div><MoreHorizontal size={18}/></button></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Sparkles size={16}/></div><b>Small steps, big clarity.</b><p>Keep your money story up to date.</p><button onClick={()=>navigate('reports')}>View insights <ArrowUpRight size={14}/></button></div><button className="nav-link logout-link" onClick={()=>{signOut().catch(e=>notify(e instanceof Error?e.message:'Sign out failed'))}}><LogOut size={18}/><span>{t(language,'logout')}</span></button><button className="sidebar-user" title="Settings" onClick={()=>navigate('settings')}><div className="user-avatar">{userInitial}</div><div><b>{session?.user?.user_metadata?.full_name || 'My account'}</b><small>{userEmail || 'Private cloud workspace'}</small></div><MoreHorizontal size={18}/></button></div>
     </aside>
     {mobileMenu && <button className="mobile-scrim" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="icon-btn mobile-menu-btn" onClick={()=>setMobileMenu(true)}><Menu size={21}/></button><div><div className="breadcrumb">MY WORKSPACE <ChevronRight size={12}/> <b>{pageTitle.toUpperCase()}</b></div><h1>{pageTitle}</h1></div></div><div className="topbar-actions"><div className="top-search"><Search size={16}/><input aria-label="Search transactions" value={search} onFocus={()=>setPage('transactions')} onChange={e=>{setSearch(e.target.value);setPage('transactions')}} placeholder={t(language,'search')}/><kbd>⌘ K</kbd></div><button className="icon-btn" title="Toggle theme" onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="icon-btn language-btn" title="Change language" onClick={()=>setLanguage(language==='bn'?'en':'bn')}><Languages size={18}/><span>{language==='bn'?'EN':'বাং'}</span></button><button className="icon-btn notification-btn" title="Notifications" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>{dueAlerts.length>0&&<i/>}</button><button className="top-avatar" title="Settings" onClick={()=>navigate('settings')}>A</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="icon-btn mobile-menu-btn" onClick={()=>setMobileMenu(true)}><Menu size={21}/></button><div><div className="breadcrumb">MY WORKSPACE <ChevronRight size={12}/> <b>{pageTitle.toUpperCase()}</b></div><h1>{pageTitle}</h1></div></div><div className="topbar-actions"><div className="top-search"><Search size={16}/><input aria-label="Search transactions" value={search} onFocus={()=>setPage('transactions')} onChange={e=>{setSearch(e.target.value);setPage('transactions')}} placeholder={t(language,'search')}/><kbd>⌘ K</kbd></div><button className="icon-btn" title="Toggle theme" onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="icon-btn language-btn" title="Change language" onClick={()=>setLanguage(language==='bn'?'en':'bn')}><Languages size={18}/><span>{language==='bn'?'EN':'বাং'}</span></button><button className="icon-btn notification-btn" title="Notifications" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(v=>!v)}><Bell size={18}/>{dueAlerts.length>0&&<i/>}</button><button className="top-avatar" title="Settings" onClick={()=>navigate('settings')}>{userInitial}</button></div></header>
       {notificationsOpen&&<div className="notification-popover panel"><div className="popover-heading"><b>{language==='bn'?'পেমেন্ট রিমাইন্ডার':'Payment reminders'}</b><button className="icon-btn" onClick={()=>setNotificationsOpen(false)} aria-label="Close notifications"><X size={16}/></button></div>{dueAlerts.length?dueAlerts.map(d=><button key={d.id} className="notification-row" onClick={()=>navigate('loans')}><CalendarDays size={18}/><span><b>{d.contact_name}</b><small>{d.due_date?.slice(0,10)} · {formatMoney(d.remaining_paisa,language)}</small></span></button>):<p className="muted">{language==='bn'?'পরবর্তী ৭ দিনে কোনো পেমেন্ট নেই।':'No payments due in the next 7 days.'}</p>}</div>}
       {error && <div className="error-banner"><span>{error}</span><button onClick={clearError}><X size={15}/></button></div>}
       <div className="page-content">
-        {!data.accounts.length && <div className="onboarding-banner" role="status"><div><span className="eyebrow">YOUR FIRST STEP</span><h3>{language==='bn'?'নিজের প্রথম অ্যাকাউন্ট যোগ করুন':'Add your first money account'}</h3><p>{language==='bn'?'আপনার সব হিসাব শূন্য থেকে শুরু হয়েছে। Cash, Bank বা bKash যোগ করে সত্যিকারের লেনদেন শুরু করুন।':'Your workspace is empty and private. Create a Cash, Bank or Wallet account to start recording real transactions.'}</p></div><button className="primary-btn" onClick={()=>{setSelectedAccount(null);setModal('account')}}><Plus size={16}/>{language==='bn'?'অ্যাকাউন্ট যোগ করুন':'Add account'}</button></div>}
+        {!data.accounts.length && <div className="onboarding-banner" role="status"><div><span className="eyebrow">YOUR FIRST STEP</span><h3>{language==='bn'?'নিজের প্রথম অ্যাকাউন্ট যোগ করুন':'Add your first money account'}</h3><p>{language==='bn'?'আপনার সব হিসাব শূন্য থেকে শুরু হয়েছে। Cash, Bank বা bKash যোগ করে সত্যিকারের লেনদেন শুরু করুন।':'Your workspace is empty and private. Create a Cash, Bank or Wallet account to start recording real transactions.'}{userEmail ? (language==='bn'?` (লগইন করা ইমেইল: ${userEmail} — আগের হিসাব না পেলে সঠিক Google/ইমেইল অ্যাকাউন্ট দিয়ে লগইন করুন।)`:` (Signed in as: ${userEmail} — switch accounts if your older records are under another email.)`):''}</p></div><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="primary-btn" onClick={()=>{setSelectedAccount(null);setModal('account')}}><Plus size={16}/>{language==='bn'?'অ্যাকাউন্ট যোগ করুন':'Add account'}</button>{userEmail&&<button type="button" className="secondary-btn" onClick={()=>{signOut().catch(()=>{})}}><LogOut size={15}/>{language==='bn'?'অন্য অ্যাকাউন্টে যান':'Switch account'}</button>}</div></div>}
         {page==='dashboard' && <Dashboard data={data} balance={balance} income={monthSummary.income} expenses={monthSummary.expenses} payable={debtSummary.payable} receivable={debtSummary.receivable} netWorth={netWorth} language={language} onNavigate={navigate} onAdd={()=>createTransaction()} onPayment={openPayment}/>}
         {page==='transactions' && <TransactionsPage data={data} language={language} search={search} onAdd={()=>createTransaction()}/>}
         {page==='accounts' && <AccountsPage data={data} language={language} onAdd={()=>{setSelectedAccount(null);setModal('account')}} onEdit={a=>{setSelectedAccount(a);setModal('account')}} onArchive={archive} onView={a=>viewTransactions(a.name)} onTransfer={a=>createTransaction('transfer',a.id)} onAddExpense={accId=>createTransaction('expense',accId)} onAddIncome={accId=>createTransaction('income',accId)}/>}
@@ -834,6 +898,8 @@ function ReportsPage({data,language}:{data:any;language:Language}) {
 }
 
 function SettingsPage({data,language,theme,setLanguage,setTheme,signOut,demoMode}:{data:any;language:Language;theme:'light'|'dark';setLanguage:(l:Language)=>void;setTheme:(t:'light'|'dark')=>void;signOut:()=>void;demoMode:boolean}) {
+  const { session } = useApp();
+  const userEmail = session?.user?.email || session?.user?.phone || '';
   const exportData = () => {
     const payload = { exported_at: new Date().toISOString(), application: 'Amar Hisab', currency: 'BDT', data };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -841,7 +907,7 @@ function SettingsPage({data,language,theme,setLanguage,setTheme,signOut,demoMode
     anchor.href = url; anchor.download = `amar-hisab-backup-${new Date().toISOString().slice(0,10)}.json`;
     document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
   };
-  return <><SectionHeading title={t(language,'settings')} subtitle="Make Amar Hisab feel like yours."/><div className="settings-layout"><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><UserRound size={18}/></div><div><b>Profile & account</b><span>Manage your personal workspace</span></div></div><div className="settings-row"><div><b>Workspace</b><span>Private cloud workspace</span></div><span className="status-pill open">Active</span></div><div className="settings-row"><div><b>Currency</b><span>Bangladeshi Taka (BDT)</span></div><b>৳ BDT</b></div><div className="settings-row"><div><b>Timezone</b><span>All reports use Bangladesh time</span></div><b>Asia/Dhaka</b></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><Sun size={18}/></div><div><b>{t(language,'appearance')}</b><span>Choose how your workspace looks</span></div></div><div className="choice-row"><button className={theme==='light'?'choice active':'choice'} onClick={()=>setTheme('light')}><Sun size={17}/> Light</button><button className={theme==='dark'?'choice active':'choice'} onClick={()=>setTheme('dark')}><Moon size={17}/> Dark</button></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><Globe2 size={18}/></div><div><b>{t(language,'language')}</b><span>Choose your preferred language</span></div></div><div className="choice-row"><button className={language==='bn'?'choice active':''} onClick={()=>setLanguage('bn')}>বাংলা</button><button className={language==='en'?'choice active':''} onClick={()=>setLanguage('en')}>English</button></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><ShieldCheck size={18}/></div><div><b>Privacy & security</b><span>Your records are private to your account</span></div></div><p className="settings-description">Use a strong unique password, enable two-factor authentication on your identity provider, and export your data regularly. Cloud mode requires Supabase Row Level Security and database backup configuration.</p><div className="settings-tools"><button className="secondary-btn small" onClick={exportData}><Download size={15}/> Export my data (JSON)</button><button className="secondary-btn small" onClick={()=>window.dispatchEvent(new Event('ah-show-install'))}><Smartphone size={15}/> Install mobile app</button></div></div><div className="settings-signout"><button className="danger-btn" onClick={()=>{Promise.resolve(signOut()).catch(e=>window.alert(e instanceof Error?e.message:'Sign out failed'))}}><LogOut size={16}/> {t(language,'logout')}</button></div></div></>;
+  return <><SectionHeading title={t(language,'settings')} subtitle="Make Amar Hisab feel like yours."/><div className="settings-layout"><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><UserRound size={18}/></div><div><b>Profile & account</b><span>Manage your personal workspace</span></div></div>{userEmail&&<div className="settings-row"><div><b>Signed-in account</b><span>{language==='bn'?'এই অ্যাকাউন্টে আপনার ক্লাউড হিসাব সংরক্ষিত আছে':'Your cloud records are tied to this account'}</span></div><b>{userEmail}</b></div>}<div className="settings-row"><div><b>Workspace</b><span>Private cloud workspace</span></div><span className="status-pill open">Active</span></div><div className="settings-row"><div><b>Currency</b><span>Bangladeshi Taka (BDT)</span></div><b>৳ BDT</b></div><div className="settings-row"><div><b>Timezone</b><span>All reports use Bangladesh time</span></div><b>Asia/Dhaka</b></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><Sun size={18}/></div><div><b>{t(language,'appearance')}</b><span>Choose how your workspace looks</span></div></div><div className="choice-row"><button className={theme==='light'?'choice active':'choice'} onClick={()=>setTheme('light')}><Sun size={17}/> Light</button><button className={theme==='dark'?'choice active':'choice'} onClick={()=>setTheme('dark')}><Moon size={17}/> Dark</button></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><Globe2 size={18}/></div><div><b>{t(language,'language')}</b><span>Choose your preferred language</span></div></div><div className="choice-row"><button className={language==='bn'?'choice active':''} onClick={()=>setLanguage('bn')}>বাংলা</button><button className={language==='en'?'choice active':''} onClick={()=>setLanguage('en')}>English</button></div></div><div className="panel settings-card"><div className="settings-title"><div className="settings-icon"><ShieldCheck size={18}/></div><div><b>Privacy & security</b><span>Your records are private to your account</span></div></div><p className="settings-description">Use a strong unique password, enable two-factor authentication on your identity provider, and export your data regularly. Cloud mode requires Supabase Row Level Security and database backup configuration.</p><div className="settings-tools"><button className="secondary-btn small" onClick={exportData}><Download size={15}/> Export my data (JSON)</button><button className="secondary-btn small" onClick={()=>window.dispatchEvent(new Event('ah-show-install'))}><Smartphone size={15}/> Install mobile app</button></div></div><div className="settings-signout"><button className="danger-btn" onClick={()=>{Promise.resolve(signOut()).catch(e=>window.alert(e instanceof Error?e.message:'Sign out failed'))}}><LogOut size={16}/> {t(language,'logout')}</button></div></div></>;
 }
 
 function TransactionModal({data,language,defaults,onClose,onDone,onAddAccount}:{data:any;language:Language;defaults:{kind:'income'|'expense'|'transfer';accountId:string}|null;onClose:()=>void;onDone:(m:string)=>void;onAddAccount?:()=>void}) {
