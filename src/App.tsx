@@ -48,29 +48,115 @@ function AppRoot() {
 type InstallEvent = Event & { prompt:()=>Promise<void>; userChoice:Promise<{outcome:'accepted'|'dismissed'}> };
 function InstallPrompt({canAutoShow=true}:{canAutoShow?:boolean}) {
   const {language}=useApp();
-  const [deferred,setDeferred]=useState<InstallEvent|null>(null);
+  const [deferred,setDeferred]=useState<InstallEvent|null>(()=>window.__ahDeferredInstallPrompt||null);
   const [show,setShow]=useState(false);
-  const [guide,setGuide]=useState(false);
+  const [guideModal,setGuideModal]=useState(false);
   const [installed,setInstalled]=useState(false);
   const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const android=/Android/i.test(navigator.userAgent);
   useEffect(()=>{
     const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||Boolean((navigator as Navigator & {standalone?:boolean}).standalone);
     if(standalone()){setInstalled(true);return;}
-    const ready=(e:Event)=>{e.preventDefault();setDeferred(e as InstallEvent);if(canAutoShow&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)};
-    const didInstall=()=>{setInstalled(true);setShow(false)};
-    const manual=()=>{setShow(true);setGuide(false)};
+    if(window.__ahDeferredInstallPrompt){setDeferred(window.__ahDeferredInstallPrompt);}
+    const onGlobalReady=()=>{
+      if(window.__ahDeferredInstallPrompt){
+        setDeferred(window.__ahDeferredInstallPrompt);
+        if(canAutoShow&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true);
+      }
+    };
+    const ready=(e:Event)=>{e.preventDefault();window.__ahDeferredInstallPrompt=e as InstallEvent;setDeferred(e as InstallEvent);if(canAutoShow&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)};
+    const didInstall=()=>{window.__ahDeferredInstallPrompt=null;setDeferred(null);setInstalled(true);setShow(false);setGuideModal(false)};
+    const manual=()=>{
+      const promptEvent = window.__ahDeferredInstallPrompt || deferred;
+      if(promptEvent){
+        promptEvent.prompt().then(()=>promptEvent.userChoice).then((choice)=>{
+          window.__ahDeferredInstallPrompt=null;setDeferred(null);
+          if(choice.outcome==='accepted'){setShow(false);}else{setGuideModal(true);}
+        }).catch(()=>{setGuideModal(true);});
+      }else{
+        setShow(true);
+        setGuideModal(true);
+      }
+    };
+    window.addEventListener('ah-install-ready',onGlobalReady);
     window.addEventListener('beforeinstallprompt',ready);
     window.addEventListener('appinstalled',didInstall);
     window.addEventListener('ah-show-install',manual);
     const timer=canAutoShow?window.setTimeout(()=>{if(!standalone()&&sessionStorage.getItem('ah-dismiss-install')!=='1')setShow(true)},3500):0;
-    return ()=>{if(timer)window.clearTimeout(timer);window.removeEventListener('beforeinstallprompt',ready);window.removeEventListener('appinstalled',didInstall);window.removeEventListener('ah-show-install',manual)};
+    return ()=>{if(timer)window.clearTimeout(timer);window.removeEventListener('ah-install-ready',onGlobalReady);window.removeEventListener('beforeinstallprompt',ready);window.removeEventListener('appinstalled',didInstall);window.removeEventListener('ah-show-install',manual)};
   },[canAutoShow]);
   const install=async()=>{
-    if(!deferred){setGuide(true);return;}
-    try{await deferred.prompt();const choice=await deferred.userChoice;setDeferred(null);if(choice.outcome==='accepted')setShow(false);else setGuide(true)}catch{setGuide(true)}
+    const promptEvent = deferred || window.__ahDeferredInstallPrompt;
+    if(!promptEvent){setGuideModal(true);return;}
+    try{
+      await promptEvent.prompt();
+      const choice=await promptEvent.userChoice;
+      window.__ahDeferredInstallPrompt=null;
+      setDeferred(null);
+      if(choice.outcome==='accepted'){setShow(false);}
+      else{setGuideModal(true);}
+    }catch{
+      setGuideModal(true);
+    }
   };
-  if(installed||!show||!canAutoShow)return null;
-  return <aside className="install-banner" role="region" aria-label="Install Amar Hisab"><img src="/pwa-192.png" alt="Amar Hisab"/><div className="install-copy"><strong>{language==='bn'?'Amar Hisab ইনস্টল করুন':'Install Amar Hisab'}</strong><span>{guide?(ios?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home Screen'):(language==='bn'?'মোবাইলে অ্যাপের মতো ব্যবহার করুন।':'Keep your money tracker a tap away.')}</span></div><div className="install-actions"><button className="install-now" onClick={install}>{language==='bn'?'ইনস্টল':'Install'}</button><button className="install-close" title="Dismiss install suggestion" aria-label="Dismiss install suggestion" onClick={()=>{sessionStorage.setItem('ah-dismiss-install','1');setShow(false)}}><X size={16}/></button></div></aside>;
+  if(installed||(!show&&!guideModal)||(!canAutoShow&&!guideModal))return null;
+  return <>
+    {show && canAutoShow && (
+      <aside className="install-banner" role="region" aria-label="Install Amar Hisab">
+        <img src="/pwa-192.png" alt="Amar Hisab"/>
+        <div className="install-copy">
+          <strong>{language==='bn'?'Amar Hisab অ্যাপ ইনস্টল করুন':'Install Amar Hisab'}</strong>
+          <span>{deferred?(language==='bn'?'এক ক্লিকেই মোবাইলে অ্যাপ হিসেবে ইনস্টল করুন।':'Tap Install to add to your device.'):(language==='bn'?'হোম স্ক্রিনে অ্যাপের মতো শর্টকাট যোগ করুন।':'Keep your money tracker a tap away.')}</span>
+        </div>
+        <div className="install-actions">
+          <button className="install-now" onClick={install}>{language==='bn'?'ইনস্টল':'Install'}</button>
+          <button className="install-close" title="Dismiss install suggestion" aria-label="Dismiss install suggestion" onClick={()=>{sessionStorage.setItem('ah-dismiss-install','1');setShow(false)}}><X size={16}/></button>
+        </div>
+      </aside>
+    )}
+    {guideModal && (
+      <Modal
+        title={language==='bn'?'অ্যাপ ইনস্টল করার সহজ নিয়ম':'How to install Amar Hisab'}
+        subtitle={language==='bn'?'ব্রাউজারের সরাসরি ইনস্টল পপআপ না আসলে নিচের ১টি ধাপ অনুসরণ করুন:':'Follow these quick steps on your device:'}
+        onClose={()=>setGuideModal(false)}
+      >
+        <div className="form-stack" style={{fontSize:'13px',lineHeight:1.65}}>
+          {ios ? (
+            <div className="inline-message">
+              <b>iPhone / iPad (Safari):</b><br/>
+              {language==='bn'
+                ? '১. Safari ব্রাউজারের নিচের Share (↑) আইকনে চাপ দিন।\n২. স্ক্রল করে "Add to Home Screen" সিলেক্ট করে Add চাপুন।'
+                : '1. Tap Share (↑) at the bottom of Safari.\n2. Scroll and tap "Add to Home Screen", then Add.'}
+            </div>
+          ) : android ? (
+            <div className="inline-message">
+              <b>Android (Chrome):</b><br/>
+              {language==='bn'
+                ? '১. Chrome ব্রাউজারের একদম ডান কোনায় ৩ ডট (⋮) মেনুতে চাপ দিন।\n২. মেনু থেকে "Install app" অথবা "Add to Home screen" সিলেক্ট করুন।'
+                : '1. Tap the 3-dot menu (⋮) in the top-right of Chrome.\n2. Tap "Install app" or "Add to Home screen".'}
+            </div>
+          ) : (
+            <div className="inline-message">
+              <b>Desktop / Browser:</b><br/>
+              {language==='bn'
+                ? 'ব্রাউজারের অ্যাড্রেস বারের ডান পাশে ইনস্টল (⊕ / কম্পিউটার আইকন) বাটনে ক্লিক করুন, অথবা Chrome মেনু (⋮) → Cast, save, and share → Install Amar Hisab-এ ক্লিক করুন।'
+                : 'Click the Install icon (⊕) in your browser address bar, or open Chrome menu (⋮) → Install Amar Hisab / Add to Home Screen.'}
+            </div>
+          )}
+          <div style={{fontSize:'12px',color:'var(--muted)'}}>
+            💡 {language==='bn'
+              ? 'সতর্কতা: ফেসবুক/মেসেঞ্জার বা ইন-অ্যাপ ব্রাউজার থেকে ইনস্টল করা যায় না — Chrome বা Safari ব্যবহার করুন।'
+              : 'Note: In-app browsers (Messenger/WhatsApp) cannot install PWAs. Use Chrome or Safari.'}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="primary-btn" onClick={()=>setGuideModal(false)}>
+              {language==='bn'?'বুঝেছি':'Got it'} <Check size={16}/>
+            </button>
+          </div>
+        </div>
+      </Modal>
+    )}
+  </>;
 }
 
 type ActionOption={label:string;icon:React.ElementType;onClick:()=>void;disabled?:boolean;danger?:boolean};
