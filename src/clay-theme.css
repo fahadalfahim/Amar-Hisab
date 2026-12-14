@@ -337,6 +337,10 @@ button:not(:disabled):active { transform: translateY(2px) scale(.985); }
 .auth-recovery-guide summary::-webkit-details-marker { display:none; }
 .auth-recovery-guide ul { margin:10px 0 0; padding-left:18px; display:grid; gap:6px; }
 .auth-recovery-guide b { color:var(--text); }
+.inline-message { font-size:12px; line-height:1.55; padding:11px 13px; border-radius:12px; border:1px solid #bfdbfe; background:#eff6ff; color:#1e40af; }
+.inline-message.error { border-color:#fecdd3; background:#fff1f2; color:#be123c; }
+:root[data-theme='dark'] .inline-message { border-color:#1e40af; background:#172554; color:#bfdbfe; }
+:root[data-theme='dark'] .inline-message.error { border-color:#881337; background:#4c1d24; color:#fecdd3; }
 .eyebrow { color:var(--primary); font-size:10px; }
 .auth-art .eyebrow { color:#e5dbff; }
 /* Mobile layout: tactile dock and easy one-thumb add button */

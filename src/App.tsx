@@ -127,35 +127,40 @@ function AuthScreen() {
   const [token,setToken] = useState('');
   const [otpSent,setOtpSent] = useState(false);
   const [busy,setBusy] = useState(false);
-  const [message,setMessage] = useState('');
+  const [notice,setNotice] = useState<{bn:string;en:string;isError?:boolean}|null>(null);
   const [copiedLink,setCopiedLink] = useState(false);
   const inApp = useMemo(()=>isInAppBrowser(),[]);
   const L=(bn:string,en:string)=> language==='bn'?bn:en;
-  const switchMode=(next:typeof mode)=>{if(next==='signup'&&!emailSignupEnabled)return;setMode(next);setMessage('');clearError();setOtpSent(false);setToken('');};
+  const switchMode=(next:typeof mode)=>{if(next==='signup'&&!emailSignupEnabled)return;setMode(next);setNotice(null);clearError();setOtpSent(false);setToken('');};
   const copyCurrentUrl=async()=>{
     try{await navigator.clipboard.writeText(window.location.origin);setCopiedLink(true);window.setTimeout(()=>setCopiedLink(false),2500);}
     catch{window.prompt(L('Chrome বা Safari-তে খোলার জন্য লিঙ্ক কপি করুন:','Copy link to open in Chrome/Safari:'),window.location.origin);}
   };
+  const setAuthErrorNotice=(raw:string)=>{
+    setNotice({ bn: formatAuthError(raw,'bn'), en: formatAuthError(raw,'en'), isError: true });
+  };
   const submit=async(e:React.FormEvent)=>{
-    e.preventDefault();clearError();setMessage('');setBusy(true);
+    e.preventDefault();clearError();setNotice(null);setBusy(true);
     try {
       if (mode==='login') await signIn(email.trim(),password);
       else if (mode==='signup') {
         if(!emailSignupEnabled) throw new Error('Email sign-up requires configured SMTP.');
         const checkEmail=await signUp(email.trim(),password,name.trim());
-        setMessage(checkEmail?L('ইমেইল চেক করে অ্যাকাউন্ট নিশ্চিত করুন। তারপর লগইন করুন।','Check your email to verify the account, then sign in.'):L('অ্যাকাউন্ট তৈরি হয়েছে।','Your account has been created.'));
+        setNotice(checkEmail
+          ? {bn:'ইমেইল চেক করে অ্যাকাউন্ট নিশ্চিত করুন। তারপর লগইন করুন।',en:'Check your email to verify the account, then sign in.'}
+          : {bn:'অ্যাকাউন্ট তৈরি হয়েছে।',en:'Your account has been created.'});
       } else if (mode==='forgot') {
         await sendPasswordReset(email.trim());
-        setMessage(L('এই ইমেইলটি নিবন্ধিত থাকলে ইনবক্সে (বা Spam ফোল্ডারে) Password Reset Link পাঠানো হয়েছে।','If this address is registered, a password reset link has been sent (check inbox and spam).'));
+        setNotice({bn:'এই ইমেইলটি নিবন্ধিত থাকলে ইনবক্সে (বা Spam ফোল্ডারে) Password Reset Link পাঠানো হয়েছে।',en:'If this address is registered, a password reset link has been sent (check inbox and spam).'});
       } else if (!otpSent) {
         await sendPhoneOtp(phone.trim());setOtpSent(true);
-        setMessage(L('আপনার ফোনে পাঠানো ছয় সংখ্যার কোড লিখুন।','Enter the six-digit SMS code.'));
+        setNotice({bn:'আপনার ফোনে পাঠানো ছয় সংখ্যার কোড লিখুন।',en:'Enter the six-digit SMS code.'});
       } else {
         await verifyPhoneOtp(phone.trim(),token.trim());
       }
     } catch(err) {
-      const raw = err instanceof Error ? err.message : L('অনুরোধটি সম্পন্ন হয়নি।','Could not complete the request.');
-      setMessage(formatAuthError(raw, language));
+      const raw = err instanceof Error ? err.message : 'Could not complete the request.';
+      setAuthErrorNotice(raw);
     }
     finally {setBusy(false);}
   };
@@ -179,7 +184,7 @@ function AuthScreen() {
         <button type="button" className="secondary-btn small" onClick={copyCurrentUrl}><Copy size={13}/> {copiedLink?L('লিঙ্ক কপি হয়েছে ✓','Link copied ✓'):L('লিঙ্ক কপি করুন (Chrome-এ খোলার জন্য)','Copy link for Chrome')}</button>
       </div>}
       {(mode==='login'||mode==='signup')&&<>
-        <button type="button" className="google-btn" disabled={busy} onClick={async()=>{clearError();setBusy(true);setMessage('');try{await signInWithGoogle()}catch(e){setMessage(formatAuthError(e instanceof Error?e.message:'Google sign in failed',language))}finally{setBusy(false)}}}><GoogleGlyph/> {L('Google দিয়ে চালিয়ে যান','Continue with Google')}</button>
+        <button type="button" className="google-btn" disabled={busy} onClick={async()=>{clearError();setBusy(true);setNotice(null);try{await signInWithGoogle()}catch(e){setAuthErrorNotice(e instanceof Error?e.message:'Google sign in failed')}finally{setBusy(false)}}}><GoogleGlyph/> {L('Google দিয়ে চালিয়ে যান','Continue with Google')}</button>
         <div className="google-hint-caption">✓ {L('সবচেয়ে সহজ — আগের ফোনের সব হিসাব সাথে সাথে সিঙ্ক হবে','Recommended — syncs all previous records instantly')}</div>
         <div className="or-divider"><span>{L('অথবা ইমেইল ও পাসওয়ার্ড দিয়ে','or continue with email')}</span></div>
       </>}
@@ -188,13 +193,13 @@ function AuthScreen() {
         {mode!=='phone'&&<label>{L('ইমেইল ঠিকানা','Email address')}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254} autoComplete="email" placeholder="you@example.com"/></label>}
         {(mode==='login'||mode==='signup')&&<label>{L('পাসওয়ার্ড','Password')}<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={L('কমপক্ষে ৮ অক্ষর','At least 8 characters')}/><button type="button" className="password-toggle-btn" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>}
         {mode==='phone'&&<><label>{L('ফোন নম্বর','Phone number')}<input type="tel" inputMode="tel" value={phone} disabled={otpSent} onChange={e=>setPhone(e.target.value)} required placeholder="+8801XXXXXXXXX"/></label>{otpSent&&<label>{L('৬ সংখ্যার কোড','6-digit code')}<input value={token} onChange={e=>setToken(e.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required placeholder="123456"/></label>}</>}
-        {message&&<div className={`inline-message ${/error|ভুল|মেলেনি|ব্লক|সমস্যা/i.test(message)?'error':''}`} role="status">{message}</div>}
+        {notice&&<div className={`inline-message ${notice.isError?'error':''}`} role={notice.isError?'alert':'status'}>{L(notice.bn,notice.en)}</div>}
         {error&&<div className="inline-message error" role="alert">{formatAuthError(error,language)}</div>}
         <button type="submit" className="primary-btn full-btn" disabled={busy}>{busy?L('অনুগ্রহ করে অপেক্ষা করুন…','Please wait…'):mode==='login'?L('লগইন','Sign in'):mode==='signup'?L('অ্যাকাউন্ট খুলুন','Create account'):mode==='forgot'?L('রিসেট লিংক পাঠান','Send reset link'):otpSent?L('কোড যাচাই করুন','Verify code'):L('SMS কোড পাঠান','Send SMS code')} <ArrowUpRight size={17}/></button>
       </form>
       {mode==='login'&&<><div className="auth-links"><button type="button" onClick={()=>switchMode('forgot')}>{L('পাসওয়ার্ড ভুলে গেছেন?','Forgot password?')}</button>{phoneAuthEnabled&&<button type="button" onClick={()=>switchMode('phone')}>{L('ফোন দিয়ে লগইন','Phone sign in')}</button>}</div><p className="auth-switch">{L('নতুন ব্যবহারকারী?','New to Amar Hisab?')} {emailSignupEnabled?<button type="button" onClick={()=>switchMode('signup')}>{L('ইমেইলে অ্যাকাউন্ট খুলুন','Create email account')}</button>:<span>{L('উপরের Google বাটন দিয়ে নতুন অ্যাকাউন্ট খুলতে পারবেন।','Use the Google button above to create an account.')}</span>}</p></>}
       {mode==='signup'&&<p className="auth-switch">{L('আগেই অ্যাকাউন্ট আছে?','Already have an account?')} <button type="button" onClick={()=>switchMode('login')}>{L('লগইন করুন','Sign in')}</button></p>}
-      {(mode==='forgot'||mode==='phone')&&<p className="auth-switch"><button type="button" onClick={()=>switchMode('login')}>{L('লগইন পেজে ফিরে যান','Back to sign in')}</button>{mode==='phone'&&otpSent&&<button type="button" onClick={()=>{setOtpSent(false);setToken('');setMessage('')}}>{L('নম্বর পরিবর্তন','Change number')}</button>}</p>}
+      {(mode==='forgot'||mode==='phone')&&<p className="auth-switch"><button type="button" onClick={()=>switchMode('login')}>{L('লগইন পেজে ফিরে যান','Back to sign in')}</button>{mode==='phone'&&otpSent&&<button type="button" onClick={()=>{setOtpSent(false);setToken('');setNotice(null)}}>{L('নম্বর পরিবর্তন','Change number')}</button>}</p>}
       <details className="auth-recovery-guide">
         <summary><CircleHelp size={15} color="#7065f0"/> {L('ফোন পরিবর্তন করেছেন? আগের হিসাব যেভাবে পাবেন','Switched phones? How to restore old records')}</summary>
         <ul>
